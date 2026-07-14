@@ -1,0 +1,87 @@
+@page "/orders"
+@rendermode InteractiveServer
+@using InterviewReview.Domain.Data
+@using InterviewReview.Domain.Entities
+@using InterviewReview.Domain.Services
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext Db
+
+<PageTitle>Orders</PageTitle>
+
+<h1>Create order</h1>
+
+@* ISSUE: pricing/discount business logic driven from the UI; the component news-up a
+   domain service and mutates the DbContext directly. *@
+
+<div>
+    <label>Product:</label>
+    <select @bind="selectedProductId">
+        @foreach (var p in products)
+        {
+            <option value="@p.Id">@p.Name (@p.Price)</option>
+        }
+    </select>
+    <label>Qty:</label>
+    <input type="number" @bind="quantity" />
+    <button class="btn btn-primary" @onclick="Place">Place order</button>
+</div>
+
+<p>@result</p>
+
+<h3>Existing orders</h3>
+<ul>
+    @foreach (var o in orders)
+    {
+        <li>#@o.Id — @o.Status — total @o.Total</li>
+    }
+</ul>
+
+@code {
+    private List<Product> products = new();
+    private List<Order> orders = new();
+    private int selectedProductId;
+    private int quantity = 1;
+    private string result = "";
+
+    protected override void OnInitialized()
+    {
+        products = Db.Products.ToList();
+        orders = Db.Orders.ToList();
+        if (products.Count > 0) selectedProductId = products[0].Id;
+    }
+
+    private void Place()
+    {
+        var product = Db.Products.Find(selectedProductId);
+        if (product == null) return;
+
+        // ISSUE: no stock check, no null-safety on Customer, magic customer id.
+        var order = new Order
+        {
+            CustomerId = 1,
+            Customer = Db.Customers.Find(1),
+            CreatedAt = DateTime.Now, // ISSUE: local time, not UTC
+            Items = new List<OrderItem>
+            {
+                new OrderItem
+                {
+                    ProductId = product.Id,
+                    ProductName = product.Name,
+                    UnitPrice = product.Price,
+                    Quantity = quantity
+                }
+            }
+        };
+
+        // ISSUE: domain service instantiated in the UI; magic string result handling.
+        var processor = new OrderProcessor();
+        result = processor.ProcessOrder(order);
+
+        if (result == "OK")
+        {
+            Db.Orders.Add(order);
+            Db.SaveChanges();
+            orders = Db.Orders.ToList();
+        }
+    }
+}

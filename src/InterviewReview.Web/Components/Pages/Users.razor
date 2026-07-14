@@ -1,0 +1,85 @@
+@page "/users"
+@rendermode InteractiveServer
+@using InterviewReview.Domain.Data
+@using InterviewReview.Domain.Entities
+@using Microsoft.EntityFrameworkCore
+@inject AppDbContext Db
+
+<PageTitle>Users</PageTitle>
+
+<h1>Users</h1>
+
+@* ISSUE: The component talks to the database directly (no service/API layer), and
+   renders sensitive fields (plaintext password, hash, email) straight to the page. *@
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Id</th>
+            <th>Username</th>
+            <th>Email</th>
+            <th>Password</th>
+            <th>Hash</th>
+            <th>Role</th>
+            <th></th>
+        </tr>
+    </thead>
+    <tbody>
+        @foreach (var user in users)
+        {
+            <tr>
+                <td>@user.Id</td>
+                <td>@user.Username</td>
+                <td>@user.Email</td>
+                <td>@user.Password</td>
+                <td>@user.PasswordHash</td>
+                <td>@user.Role</td>
+                @* ISSUE: destructive action with no confirmation and no authorization check. *@
+                <td><button class="btn btn-danger" @onclick="() => Delete(user)">Delete</button></td>
+            </tr>
+        }
+    </tbody>
+</table>
+
+<h3>Add user</h3>
+<input @bind="newUsername" placeholder="username" />
+<input @bind="newPassword" placeholder="password" />
+<button class="btn btn-primary" @onclick="Add">Add</button>
+
+@code {
+    // ISSUE: mutable list held on the (long-lived) component; loaded synchronously.
+    private List<User> users = new();
+
+    private string newUsername = "";
+    private string newPassword = "";
+
+    protected override void OnInitialized()
+    {
+        // ISSUE: synchronous DB query on the render path; no async, no cancellation.
+        users = Db.Users.ToList();
+    }
+
+    private void Add()
+    {
+        // ISSUE: no validation; business/persistence logic embedded in the UI component.
+        var user = new User { Username = newUsername, Email = newUsername + "@example.com" };
+        user.SetPassword(newPassword);
+        Db.Users.Add(user);
+        Db.SaveChanges();
+        users = Db.Users.ToList();
+    }
+
+    private void Delete(User user)
+    {
+        try
+        {
+            Db.Users.Remove(user);
+            Db.SaveChanges();
+            users = Db.Users.ToList();
+        }
+        catch
+        {
+            // ISSUE: exception swallowed; user sees nothing, no logging.
+        }
+    }
+}

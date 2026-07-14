@@ -1,0 +1,35 @@
+@page "/login"
+@rendermode InteractiveServer
+@using System.Net.Http.Json
+@inject IHttpClientFactory HttpClientFactory
+
+<PageTitle>Login</PageTitle>
+
+<h1>Login</h1>
+
+<input @bind="username" placeholder="username" />
+<input @bind="password" placeholder="password" />
+<button class="btn btn-primary" @onclick="DoLogin">Login</button>
+
+<p>@message</p>
+
+@code {
+    private string username = "";
+    private string password = "";
+    private string message = "";
+
+    private void DoLogin()
+    {
+        // ISSUE: async-over-sync — blocks the SignalR circuit thread with .Result,
+        // which can deadlock/starve the Blazor Server thread pool under load.
+        var client = HttpClientFactory.CreateClient();
+
+        // ISSUE: hardcoded http (not https) API URL in the component.
+        var response = client.PostAsJsonAsync(
+            "http://localhost:5001/api/users/login",
+            new { Username = username, Password = password }).Result;
+
+        // ISSUE: exposes raw server response / status to the user; no error handling.
+        message = "Status: " + response.StatusCode + " - " + response.Content.ReadAsStringAsync().Result;
+    }
+}
